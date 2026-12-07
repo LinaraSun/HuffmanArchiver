@@ -310,22 +310,24 @@ int writing_decoded_file(FILE *input, FILE *output, HuffmanTree *huffman_tree,
 
     HashDecodeEntry *entry = &(table[index]);
 
-    if (fwrite(entry->symbol, 1, huffman_tree->symbol_length, output) !=
-        huffman_tree->symbol_length) {
-      // Error
-      return 1;
-    }
-
-    bytes_written += huffman_tree->symbol_length;
+    uint64_t remaining = original_file_size - bytes_written;
+    size_t bytes_to_write = remaining < huffman_tree->symbol_length
+                            ? (size_t)remaining
+                            : huffman_tree->symbol_length;
 
     if (entry->code_length > bits_in_buffer) {
-      fprintf(stderr, "Need %u bits, have %u\n", (unsigned)entry->code_length,
-              (unsigned)bits_in_buffer);
-
-      fprintf(stderr, "index=%u bit_buffer=0x%08x\n", index, bit_buffer);
+      fprintf(stderr, "Not enough bits to decode symbol.\n");
       free(table);
       return 1;
     }
+
+    if (fwrite(entry->symbol, 1, bytes_to_write, output) != bytes_to_write) {
+      fprintf(stderr, "Error writing decoded file.\n");
+      free(table);
+      return 1;
+    }
+
+    bytes_written += bytes_to_write;
 
     bits_in_buffer -= entry->code_length;
     if (bits_in_buffer < 0) {

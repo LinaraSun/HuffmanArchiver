@@ -495,6 +495,45 @@ int write_encoded_file_hash(FILE *input, FILE *output,
     }
   }
 
+  if (bytes_read > 0) {
+    memset(buffer + bytes_read, 0, symbol_length - bytes_read);
+
+    uint32_t hash_index = hash_function(buffer, symbol_length, table_size);
+    HashTableEntry *entry = table->buckets[hash_index];
+
+    while (entry && memcmp(entry->symbol_data, buffer, symbol_length) != 0) {
+      entry = entry->next;
+    }
+
+    if (!entry) {
+      fprintf(stderr, "Symbol not present in huffman tree.\n");
+      free(buffer);
+      free_hash_table(table);
+      return 1;
+    }
+
+    uint32_t code = entry->code;
+    uint8_t code_length = entry->code_length;
+
+    while (code_length > 0) {
+      byte = (byte << 1) | ((code >> (code_length - 1)) & 1);
+      code_length--;
+      bits_read++;
+
+      if (bits_read == 8) {
+        if (fwrite(&byte, 1, 1, output) != 1) {
+          fprintf(stderr, "Error writing encoded message.\n");
+          free(buffer);
+          free_hash_table(table);
+          return 1;
+        }
+
+        byte = 0;
+        bits_read = 0;
+      }
+    }
+  }
+
   if (bits_read > 0) {
     byte = byte << (8 - bits_read);
     if (fwrite(&byte, 1, 1, output) != 1) {
